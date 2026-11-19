@@ -1,0 +1,8 @@
+{
+  "name": "Smart Food Smart Focus",
+  "description": "แอปพลิเคชันแนะนำและให้ความรู้ด้านโภชนาการและอาหารที่มีประโยชน์ต่อสมองสำหรับวัยเรียน พร้อมระบบคำนวณสารอาหารต่อวัน ติดตามพฤติกรรมการกิน และฐานข้อมูลเมนูแนะนำรายบุคคล",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
