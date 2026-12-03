@@ -13,6 +13,7 @@ import {
   UserProfile,
 } from '../../types/nutrition';
 import { getTodayISO } from '../../utils/storage';
+import { Mascot } from '../Mascot';
 
 interface SummaryScreenProps {
   userProfile: UserProfile;
@@ -69,33 +70,40 @@ export function SummaryScreen({
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 space-y-6">
-      {/* Thank You Header Card */}
-      <section className="bg-[#E9F7EE] rounded-3xl border border-[#C6EAD3] p-6 sm:p-8 text-center space-y-3">
-        <div className="w-14 h-14 rounded-2xl bg-[#166534] text-white flex items-center justify-center mx-auto">
-          <CheckCircle2 className="w-7 h-7" />
+      {/* Thank You Header Card with Mascot Thanking Pose */}
+      <section className="rounded-3xl bg-gradient-to-br from-[#ECFDF5] via-[#FFFBF2] to-[#FFF3E3] border border-[#BBF7D0] p-6 sm:p-8 text-center space-y-4">
+        <div className="flex justify-center">
+          <Mascot mood="thanking" size="xl" />
         </div>
+
+        <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#166534]">
+          <CheckCircle2 className="w-4 h-4" />
+          <span>บันทึกผลการประเมินความพึงพอใจสำเร็จ</span>
+        </div>
+
         <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#14532D]">
-          ขอบคุณคุณ {userProfile.name}
+          ขอบคุณมากนะ, {userProfile.name}!
         </h2>
+
         <p className="text-sm sm:text-base text-[#1E4D2B] max-w-xl mx-auto leading-relaxed">
-          ระบบได้บันทึกผลการประเมินและความคิดเห็นของคุณเรียบร้อยแล้ว
-          ขอให้มีความสุขกับการเลือกอาหารที่ดีต่อสมองและสุขภาพในทุกๆ วัน
+          น้องต้นกล้าได้รับความคิดเห็นของคุณเรียบร้อยแล้ว
+          ขอให้สนุกกับการเลือกอาหารที่มีประโยชน์และสดใสกับการเรียนในทุกๆ วัน
         </p>
       </section>
 
       {/* Evaluation Results Breakdown */}
       {latestSurvey && (
-        <section className="bg-[#FFFDF8] rounded-3xl border border-[#EDE3D2] p-6 sm:p-7 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#EDE3D2] pb-4">
+        <section className="card-cute p-6 sm:p-7 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#F1E4D3] pb-4">
             <div>
               <h3 className="font-display text-lg sm:text-xl font-bold text-[#1E241E]">
-                สรุปผลการประเมินความพึงพอใจ
+                สรุปคะแนนที่คุณประเมิน
               </h3>
               <p className="text-xs sm:text-sm text-[#5C665C]">
-                บันทึกข้อมูลในฐานข้อมูลแล้ว (รวมทั้งหมด {allSurveys.length} ครั้ง)
+                บันทึกข้อมูลเรียบร้อยแล้ว (รวมทั้งหมด {allSurveys.length} ครั้ง)
               </p>
             </div>
-            <div className="flex items-center gap-2 bg-[#FFF0E0] px-4 py-2 rounded-2xl border border-[#FBD3AE] shrink-0">
+            <div className="flex items-center gap-2 bg-[#FFF5EA] px-4 py-2 rounded-2xl border border-[#FED7AA] shrink-0">
               <Star className="w-5 h-5 text-[#EA580C] fill-[#EA580C]" />
               <span className="font-numeric text-lg font-bold text-[#9A3412] tabular-nums">
                 {latestSurvey.averageScore.toFixed(2)} / 5.00
@@ -104,16 +112,23 @@ export function SummaryScreen({
           </div>
 
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm">
-            <ScoreRow label="ความพึงพอใจต่อการออกแบบ" score={latestSurvey.designScore} />
-            <ScoreRow label="ความสะดวกในการใช้งาน" score={latestSurvey.usabilityScore} />
-            <ScoreRow label="ความถูกต้องและประโยชน์ของข้อมูล" score={latestSurvey.accuracyScore} />
+            <ScoreRow label="ความสวยงามและน่าใช้งาน" score={latestSurvey.designScore} />
+            <ScoreRow label="ความง่ายในการใช้งาน" score={latestSurvey.usabilityScore} />
+            <ScoreRow label="ประโยชน์ของข้อมูล" score={latestSurvey.accuracyScore} />
             <ScoreRow label="ความพึงพอใจโดยรวม" score={latestSurvey.overallScore} />
           </dl>
 
+          {latestSurvey.quickFeedbackTags &&
+            latestSurvey.quickFeedbackTags.length > 0 && (
+              <div className="text-sm text-[#166534] font-medium">
+                หัวข้อที่เลือก: {latestSurvey.quickFeedbackTags.join(' · ')}
+              </div>
+            )}
+
           {latestSurvey.comment && (
-            <div className="p-4 rounded-2xl bg-[#FAF4E8] border border-[#EDE3D2] space-y-1">
+            <div className="p-4 rounded-2xl bg-[#FAF4E8] border border-[#F1E4D3] space-y-1">
               <p className="text-xs font-semibold text-[#5C665C]">
-                ความคิดเห็นที่บันทึกไว้
+                ข้อเสนอแนะเพิ่มเติม
               </p>
               <p className="text-sm text-[#1E241E] leading-relaxed">
                 &ldquo;{latestSurvey.comment}&rdquo;
@@ -123,7 +138,7 @@ export function SummaryScreen({
         </section>
       )}
 
-      {/* Adaptive Feedback Loop (Workflow Step 9: when user isn't fully satisfied) */}
+      {/* Adaptive Feedback Loop */}
       {needsImprovementLoop && latestSurvey && (
         <section className="bg-[#FFF7ED] rounded-3xl border border-[#FDBA74] p-6 space-y-4">
           <div className="flex items-start gap-3">
@@ -167,14 +182,16 @@ export function SummaryScreen({
               disabled={selectedAreas.length === 0}
               className="min-h-[44px] px-5 py-2 rounded-xl bg-[#C2410C] disabled:bg-[#D6CCBA] text-white text-sm font-semibold cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
             >
-              {savedFeedbackLoop ? 'บันทึกหัวข้อปรับปรุงแล้ว' : 'บันทึกข้อเสนอแนะเพื่อปรับปรุง'}
+              {savedFeedbackLoop
+                ? 'บันทึกหัวข้อปรับปรุงแล้ว'
+                : 'บันทึกข้อเสนอแนะเพื่อปรับปรุง'}
             </button>
           </div>
         </section>
       )}
 
       {/* Daily Usage Recap */}
-      <section className="bg-[#FFFDF8] rounded-3xl border border-[#EDE3D2] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 text-sm">
+      <section className="card-cute p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 text-sm">
         <span className="text-[#4A554A]">
           สรุปการใช้งานวันนี้ · บันทึกอาหารแล้ว{' '}
           <strong className="font-numeric text-[#1E241E] tabular-nums">
@@ -214,7 +231,7 @@ export function SummaryScreen({
 
 function ScoreRow({ label, score }: { label: string; score: number }) {
   return (
-    <div className="p-3.5 rounded-2xl bg-[#FAF4E8] border border-[#EDE3D2] flex items-center justify-between gap-2">
+    <div className="p-3.5 rounded-2xl bg-[#FAF4E8] border border-[#F1E4D3] flex items-center justify-between gap-2">
       <dt className="text-[#4A554A]">{label}</dt>
       <dd className="font-numeric font-bold text-[#C2410C] tabular-nums shrink-0">
         {score} / 5 ดาว

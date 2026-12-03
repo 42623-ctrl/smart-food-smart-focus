@@ -154,7 +154,7 @@ export function FoodDetailScreen({
 
         {/* Right: Detailed Nutrition, Ingredients & Benefits */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="bg-[#FFFDF8] rounded-3xl border border-[#EDE3D2] p-6 sm:p-7 space-y-5">
+          <div className="card-cute p-6 sm:p-7 space-y-5">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-[#166534] font-medium">
                 <span>หมวด{category?.nameTh ?? menu.categoryId}</span>
@@ -164,6 +164,9 @@ export function FoodDetailScreen({
               <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1E241E] leading-tight">
                 {menu.nameTh}
               </h2>
+              <p className="text-xs sm:text-sm font-semibold text-[#C2410C]">
+                {menu.shortTags.join(' · ')}
+              </p>
               <p className="text-sm sm:text-base text-[#4A554A] leading-relaxed">
                 {menu.shortDescTh}
               </p>

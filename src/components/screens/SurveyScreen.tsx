@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { AlertCircle, Send, Star } from 'lucide-react';
 import { SatisfactionSurvey } from '../../types/nutrition';
+import { MascotCompanion } from '../Mascot';
 
 interface SurveyScreenProps {
   onSubmitSurvey: (survey: SatisfactionSurvey) => void;
@@ -15,33 +16,42 @@ interface RatingQuestion {
 const QUESTIONS: RatingQuestion[] = [
   {
     key: 'designScore',
-    title: '1. ความพึงพอใจต่อการออกแบบ',
-    subtitle: 'โทนสี ความสวยงาม ความสบายตา และการจัดวางองค์ประกอบหน้าจอ',
+    title: '1. ความสวยงามและน่าใช้งานของหน้าจอ',
+    subtitle: 'โทนสี ตัวการ์ตูนน้องต้นกล้า และความสบายตาของตัวอักษร',
   },
   {
     key: 'usabilityScore',
-    title: '2. ความสะดวกในการใช้งาน',
-    subtitle: 'ความง่ายในการค้นหาเมนู เปลี่ยนหน้า และบันทึกข้อมูลประจำวัน',
+    title: '2. ความง่ายในการใช้งาน',
+    subtitle: 'การค้นหาเมนู การบันทึกอาหารด่วน และการใช้งานแผนอาหาร 7 วัน',
   },
   {
     key: 'accuracyScore',
-    title: '3. ความถูกต้องและประโยชน์ของข้อมูล',
-    subtitle: 'ความชัดเจนของข้อมูลโภชนาการ แหล่งอ้างอิง และการนำไปปรับใช้ได้จริง',
+    title: '3. ประโยชน์และความเข้าใจง่ายของข้อมูล',
+    subtitle: 'ความรู้โภชนาการ มินิเกม และคำแนะนำที่นำไปใช้ได้จริง',
   },
   {
     key: 'overallScore',
     title: '4. ความพึงพอใจโดยรวม',
-    subtitle: 'ภาพรวมประสบการณ์การใช้งานแอปพลิเคชัน Smart Food Smart Focus',
+    subtitle: 'ความรู้สึกโดยรวมหลังใช้งาน Smart Food Smart Focus',
   },
 ];
 
 const RATING_LABELS: Record<number, string> = {
-  1: 'ต้องปรับปรุงมาก',
+  1: 'ต้องปรับปรุง',
   2: 'พอใช้',
   3: 'ปานกลาง',
   4: 'ดี',
   5: 'ดีมาก',
 };
+
+const QUICK_FEEDBACK_OPTIONS = [
+  'ใช้งานง่าย',
+  'เมนูตรงกับวัยเรียน',
+  'มาสคอตน่ารัก',
+  'ข้อมูลอ่านเข้าใจง่าย',
+  'ชอบควิซและภารกิจ',
+  'อยากให้เพิ่มเมนูอีก',
+];
 
 export function SurveyScreen({ onSubmitSurvey }: SurveyScreenProps) {
   const [scores, setScores] = useState<Record<RatingQuestion['key'], number>>({
@@ -50,6 +60,7 @@ export function SurveyScreen({ onSubmitSurvey }: SurveyScreenProps) {
     accuracyScore: 0,
     overallScore: 0,
   });
+  const [quickTags, setQuickTags] = useState<string[]>([]);
   const [comment, setComment] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -58,13 +69,19 @@ export function SurveyScreen({ onSubmitSurvey }: SurveyScreenProps) {
     if (errorMessage) setErrorMessage(null);
   };
 
+  const toggleQuickTag = (tag: string) => {
+    setQuickTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
 
     const incomplete = QUESTIONS.some((q) => scores[q.key] < 1);
     if (incomplete) {
       setErrorMessage(
-        'กรุณาให้คะแนนความพึงพอใจแบบดาวให้ครบทั้ง 4 หัวข้อก่อนส่งแบบประเมิน'
+        'กรุณาแตะเลือกดาวให้ครบทั้ง 4 ข้อก่อนส่งแบบประเมินนะ'
       );
       return;
     }
@@ -83,6 +100,7 @@ export function SurveyScreen({ onSubmitSurvey }: SurveyScreenProps) {
       accuracyScore: scores.accuracyScore,
       overallScore: scores.overallScore,
       averageScore: Number(avg.toFixed(2)),
+      quickFeedbackTags: quickTags,
       comment: comment.trim(),
       improvementFocus: [],
       submittedAt: new Date().toISOString(),
@@ -96,13 +114,20 @@ export function SurveyScreen({ onSubmitSurvey }: SurveyScreenProps) {
           แบบประเมินความพึงพอใจ
         </h2>
         <p className="text-sm sm:text-base text-[#5C665C]">
-          ความคิดเห็นของคุณจะถูกนำไปใช้ปรับปรุงข้อมูลเมนู คำแนะนำ และประสบการณ์การใช้งานให้ดียิ่งขึ้น
+          ใช้เวลาไม่ถึง 1 นาที! แตะให้ดาวและเลือกข้อคิดเห็นเพื่อช่วยพัฒนาแอปให้ดียิ่งขึ้น
         </p>
       </header>
 
+      <MascotCompanion
+        mood="greeting"
+        tone="peach"
+        title="เสียงของคุณสำคัญกับเรามาก!"
+        message="บอกน้องต้นกล้าหน่อยว่าชอบส่วนไหน หรืออยากให้เพิ่มเติมเมนูและลูกเล่นใดบ้าง"
+      />
+
       <form
         onSubmit={handleSubmit}
-        className="bg-[#FFFDF8] rounded-3xl border border-[#EDE3D2] p-5 sm:p-8 space-y-6"
+        className="card-cute p-5 sm:p-8 space-y-6"
         noValidate
       >
         {errorMessage && (
@@ -115,7 +140,7 @@ export function SurveyScreen({ onSubmitSurvey }: SurveyScreenProps) {
           </div>
         )}
 
-        <div className="divide-y divide-[#EDE3D2]">
+        <div className="divide-y divide-[#F1E4D3]">
           {QUESTIONS.map((q) => {
             const currentScore = scores[q.key];
             return (
@@ -162,7 +187,7 @@ export function SurveyScreen({ onSubmitSurvey }: SurveyScreenProps) {
                   <span className="text-sm font-medium text-[#4A554A] tabular-nums">
                     {currentScore > 0
                       ? `${currentScore}/5 (${RATING_LABELS[currentScore]})`
-                      : 'ยังไม่ได้ให้คะแนน'}
+                      : 'แตะเพื่อให้คะแนน'}
                   </span>
                 </div>
               </div>
@@ -170,26 +195,53 @@ export function SurveyScreen({ onSubmitSurvey }: SurveyScreenProps) {
           })}
         </div>
 
-        <div className="pt-4 border-t border-[#EDE3D2] space-y-2">
+        {/* Quick-tap feedback options */}
+        <div className="pt-4 border-t border-[#F1E4D3] space-y-3">
+          <span className="block font-display text-base font-bold text-[#1E241E]">
+            สิ่งที่ประทับใจหรือข้อคิดเห็นด่วน (เลือกได้หลายข้อ)
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {QUICK_FEEDBACK_OPTIONS.map((tag) => {
+              const picked = quickTags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleQuickTag(tag)}
+                  aria-pressed={picked}
+                  className={`min-h-[42px] px-4 py-2 rounded-2xl border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                    picked
+                      ? 'bg-[#DCFCE7] border-[#16A34A] text-[#14532D] font-semibold'
+                      : 'bg-[#FAF4E8] border-[#F1E4D3] text-[#4A554A] hover:border-[#86EFAC]'
+                  }`}
+                >
+                  {picked ? `✓ ${tag}` : tag}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="pt-2 space-y-2">
           <label
             htmlFor="survey-comment"
             className="block font-display text-base font-bold text-[#1E241E]"
           >
-            ความคิดเห็นและข้อเสนอแนะเพิ่มเติม
+            ข้อเสนอแนะเพิ่มเติม (ไม่บังคับ)
           </label>
           <textarea
             id="survey-comment"
-            rows={4}
+            rows={3}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="เช่น อยากให้เพิ่มเมนูอาหารเช้าแบบไทย หรือเพิ่มข้อมูลสารอาหารชนิดใดเพิ่มเติม..."
+            placeholder="เช่น อยากให้เพิ่มเมนูอาหารว่างในโรงเรียน หรืออยากให้เพิ่มหัวข้อสารอาหารใด..."
             className="w-full px-4 py-3 rounded-2xl bg-white border border-[#DED2BE] text-[#1E241E] placeholder:text-[#8E968E] focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-transparent text-sm sm:text-base resize-y"
           />
         </div>
 
         <button
           type="submit"
-          className="w-full min-h-[50px] px-6 py-3.5 rounded-2xl bg-[#EA580C] hover:bg-[#C2410C] text-white font-display font-semibold text-base transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+          className="w-full min-h-[50px] px-6 py-3.5 rounded-2xl bg-[#EA580C] hover:bg-[#C2410C] active:scale-[0.99] text-white font-display font-semibold text-base transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
         >
           <Send className="w-4 h-4" />
           <span>ส่งแบบประเมินความพึงพอใจ</span>

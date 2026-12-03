@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppShell } from './components/AppShell';
+import { QuickLogModal } from './components/QuickLogModal';
+import { RandomMenuModal } from './components/RandomMenuModal';
 import { FoodDetailScreen } from './components/screens/FoodDetailScreen';
 import { HomeScreen } from './components/screens/HomeScreen';
 import { NutritionScreen } from './components/screens/NutritionScreen';
 import { ProfileScreen } from './components/screens/ProfileScreen';
+import { ProfileStatsScreen } from './components/screens/ProfileStatsScreen';
 import { RecommendedScreen } from './components/screens/RecommendedScreen';
 import { SearchScreen } from './components/screens/SearchScreen';
 import { SplashScreen } from './components/screens/SplashScreen';
@@ -11,20 +14,26 @@ import { SummaryScreen } from './components/screens/SummaryScreen';
 import { SurveyScreen } from './components/screens/SurveyScreen';
 import { WeeklyPlannerScreen } from './components/screens/WeeklyPlannerScreen';
 import { FOOD_MENUS } from './data/database';
+import { BADGE_DEFINITIONS, DAILY_MISSIONS } from './data/gamification';
 import {
   generateBalancedWeeklyPlan,
   getMenuById,
   WEEK_DAYS,
 } from './data/weeklyPlanner';
 import {
+  BadgeId,
   DailyHabitRecord,
   DayOfWeekId,
   FoodCategoryId,
   FoodMenu,
+  GamificationState,
   GoalType,
   HabitId,
   MealLogEntry,
   MealSlot,
+  MissionId,
+  NutrientTopicId,
+  QuizHistoryEntry,
   SatisfactionSurvey,
   ScreenId,
   UserProfile,
@@ -33,11 +42,13 @@ import {
 import {
   getHabitRecordForDate,
   getTodayISO,
+  loadGamification,
   loadHabitLogs,
   loadMealLogs,
   loadSurveys,
   loadUserProfile,
   loadWeeklyPlan,
+  saveGamification,
   saveHabitLogs,
   saveMealLogs,
   saveSurveys,
@@ -49,13 +60,14 @@ const SCREEN_TITLES: Record<ScreenId, string> = {
   splash: 'Smart Food Smart Focus',
   profile: 'ข้อมูลผู้ใช้งาน',
   home: 'หน้าหลัก',
-  search: 'ค้นหาเมนูอาหาร',
+  search: 'ค้นหาอาหารและบันทึก',
   detail: 'รายละเอียดอาหาร',
-  recommended: 'รายการอาหารแนะนำ',
-  planner: 'ตารางอาหาร 7 วัน',
-  nutrition: 'ข้อมูลโภชนาการ',
+  recommended: 'เมนูแนะนำรายบุคคล',
+  planner: 'แผนอาหาร 7 วัน',
+  nutrition: 'ความรู้โภชนาการ',
+  profile_stats: 'โปรไฟล์และสถิติ',
   survey: 'แบบประเมินความพึงพอใจ',
-  summary: 'สรุปผลการใช้งาน',
+  summary: 'สรุปผลการประเมิน',
 };
 
 const DEFAULT_FALLBACK_PROFILE: UserProfile = {
@@ -65,6 +77,74 @@ const DEFAULT_FALLBACK_PROFILE: UserProfile = {
   activeGoal: 'focus',
   updatedAt: new Date().toISOString(),
 };
+
+function computeNextGamification(
+  prev: GamificationState,
+  currentMeals: MealLogEntry[],
+  nextExploredTopics: NutrientTopicId[],
+  nextQuizHistory: QuizHistoryEntry[]
+): { nextState: GamificationState; newlyUnlockedBadgeTitles: string[] } {
+  const todayISO = getTodayISO();
+  const existingTodayMissions = prev.completedMissionsByDate[todayISO] ?? [];
+  const todaysMeals = currentMeals.filter((m) => m.dateISO === todayISO);
+  const distinctTodayCategories = new Set(todaysMeals.map((m) => m.categoryId));
+  const hasQuizToday = nextQuizHistory.some((q) => q.dateISO === todayISO);
+
+  const earnedCandidates: MissionId[] = [];
+  if (nextExploredTopics.length >= 1) earnedCandidates.push('learn_nutrient');
+  if (todaysMeals.length >= 1) earnedCandidates.push('log_meal');
+  if (distinctTodayCategories.size >= 2) earnedCandidates.push('diverse_menu');
+  if (hasQuizToday) earnedCandidates.push('daily_quiz');
+
+  const addedMissions = earnedCandidates.filter(
+    (mId) => !existingTodayMissions.includes(mId)
+  );
+  const pointsAdded = addedMissions.reduce((sum, mId) => {
+    const def = DAILY_MISSIONS.find((d) => d.id === mId);
+    return sum + (def?.points ?? 0);
+  }, 0);
+
+  const nextTodayMissions = [...existingTodayMissions, ...addedMissions];
+  const nextTotalPoints = prev.totalPoints + pointsAdded;
+
+  const existingBadgeIds = new Set(prev.unlockedBadges.map((b) => b.id));
+  const badgeCandidates: BadgeId[] = [];
+  if (nextExploredTopics.length >= 3) badgeCandidates.push('nutrition_explorer');
+  if (currentMeals.some((m) => m.mealSlot === 'breakfast')) {
+    badgeCandidates.push('breakfast_planner');
+  }
+  const distinctMealDates = new Set(currentMeals.map((m) => m.dateISO));
+  if (prev.streakDays >= 7 || distinctMealDates.size >= 7) {
+    badgeCandidates.push('week_conqueror');
+  }
+  if (nextTotalPoints >= 60) badgeCandidates.push('health_student');
+  if (nextQuizHistory.length >= 1) badgeCandidates.push('food_learner');
+
+  const nowISO = new Date().toISOString();
+  const newlyUnlocked = badgeCandidates.filter((id) => !existingBadgeIds.has(id));
+  const nextBadges = [
+    ...prev.unlockedBadges,
+    ...newlyUnlocked.map((id) => ({ id, unlockedAt: nowISO })),
+  ];
+
+  const newlyUnlockedBadgeTitles = newlyUnlocked.map(
+    (id) => BADGE_DEFINITIONS.find((b) => b.id === id)?.titleTh ?? id
+  );
+
+  const nextState: GamificationState = {
+    ...prev,
+    completedMissionsByDate: {
+      ...prev.completedMissionsByDate,
+      [todayISO]: nextTodayMissions,
+    },
+    unlockedBadges: nextBadges,
+    exploredTopics: nextExploredTopics,
+    quizHistory: nextQuizHistory,
+    totalPoints: nextTotalPoints,
+  };
+
+  return { nextState, newlyUnlockedBadgeTitles };
+}
 
 export default function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(() =>
@@ -85,6 +165,9 @@ export default function App() {
     const profile = loadUserProfile();
     return generateBalancedWeeklyPlan(profile?.activeGoal ?? 'focus');
   });
+  const [gamification, setGamification] = useState<GamificationState>(() =>
+    loadGamification()
+  );
 
   const [history, setHistory] = useState<ScreenId[]>(['splash']);
   const [selectedCategory, setSelectedCategory] = useState<
@@ -98,6 +181,17 @@ export default function App() {
     }
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const [quickLogModalState, setQuickLogModalState] = useState<{
+    isOpen: boolean;
+    initialMenu: FoodMenu | null;
+    editingEntry: MealLogEntry | null;
+  }>({
+    isOpen: false,
+    initialMenu: null,
+    editingEntry: null,
+  });
+  const [isRandomizerOpen, setIsRandomizerOpen] = useState(false);
 
   const currentScreen = history[history.length - 1] ?? 'splash';
 
@@ -127,6 +221,29 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const syncGamificationAfterMealUpdate = useCallback(
+    (nextMeals: MealLogEntry[], baseToast: string) => {
+      setGamification((prev) => {
+        const { nextState, newlyUnlockedBadgeTitles } = computeNextGamification(
+          prev,
+          nextMeals,
+          prev.exploredTopics,
+          prev.quizHistory
+        );
+        saveGamification(nextState);
+        if (newlyUnlockedBadgeTitles.length > 0) {
+          showToast(
+            `${baseToast} · ปลดล็อกเหรียญ "${newlyUnlockedBadgeTitles[0]}"!`
+          );
+        } else {
+          showToast(baseToast);
+        }
+        return nextState;
+      });
+    },
+    [showToast]
+  );
+
   const handleSaveProfile = (profile: UserProfile) => {
     setUserProfile(profile);
     saveUserProfile(profile);
@@ -149,14 +266,14 @@ export default function App() {
     setWeeklyPlan(regenerated);
     saveWeeklyPlan(regenerated);
 
-    showToast('อัปเดตเป้าหมาย เมนูแนะนำ และตารางอาหาร 7 วันแล้ว');
+    showToast('อัปเดตเป้าหมาย เมนูแนะนำ และแผนอาหาร 7 วันแล้ว');
   };
 
   const handleResetWeeklyPlan = (goal: GoalType) => {
     const regenerated = generateBalancedWeeklyPlan(goal);
     setWeeklyPlan(regenerated);
     saveWeeklyPlan(regenerated);
-    showToast('จัดตารางอาหาร 7 วันตามเป้าหมายเรียบร้อยแล้ว');
+    showToast('จัดแผนอาหาร 7 วันใหม่ตามเป้าหมายเรียบร้อยแล้ว');
   };
 
   const handleSwapMealInPlan = (
@@ -206,12 +323,10 @@ export default function App() {
     setMealLogs(nextLogs);
     saveMealLogs(nextLogs);
     const dayName = WEEK_DAYS.find((d) => d.id === dayId)?.nameTh ?? 'วันนี้';
-    showToast(`บันทึกแผนอาหาร${dayName} (4 มื้อ) ลงตัวคำนวณวันนี้แล้ว`);
-  };
-
-  const handleSelectCategory = (categoryId: FoodCategoryId) => {
-    setSelectedCategory(categoryId);
-    navigateTo('search');
+    syncGamificationAfterMealUpdate(
+      nextLogs,
+      `บันทึกแผนอาหาร${dayName} (4 มื้อ) ลงตัวคำนวณวันนี้แล้ว`
+    );
   };
 
   const handleSelectMenu = (menu: FoodMenu) => {
@@ -248,7 +363,39 @@ export default function App() {
     const nextLogs = [entry, ...mealLogs];
     setMealLogs(nextLogs);
     saveMealLogs(nextLogs);
-    showToast(`บันทึก "${menu.nameTh}" (${servings} ที่) แล้ว`);
+    syncGamificationAfterMealUpdate(
+      nextLogs,
+      `บันทึก "${menu.nameTh}" (${servings} ที่) แล้ว`
+    );
+  };
+
+  const handleConfirmEditMealLog = (
+    logId: string,
+    mealSlot: MealSlot,
+    servings: number
+  ) => {
+    const nextLogs = mealLogs.map((entry) => {
+      if (entry.id !== logId) return entry;
+      const menu = getMenuById(entry.menuId);
+      return {
+        ...entry,
+        mealSlot,
+        servings,
+        nutrition: {
+          calories: menu.nutrition.calories * servings,
+          proteinG: Number((menu.nutrition.proteinG * servings).toFixed(1)),
+          carbsG: Number((menu.nutrition.carbsG * servings).toFixed(1)),
+          fatG: Number((menu.nutrition.fatG * servings).toFixed(1)),
+          sugarG: Number((menu.nutrition.sugarG * servings).toFixed(1)),
+          fiberG: Number((menu.nutrition.fiberG * servings).toFixed(1)),
+          omega3Mg: Math.round(menu.nutrition.omega3Mg * servings),
+          cholineMg: Math.round(menu.nutrition.cholineMg * servings),
+        },
+      };
+    });
+    setMealLogs(nextLogs);
+    saveMealLogs(nextLogs);
+    showToast('อัปเดตรายการอาหารเรียบร้อยแล้ว');
   };
 
   const handleRemoveMealLog = (logId: string) => {
@@ -290,6 +437,65 @@ export default function App() {
     saveHabitLogs(nextRecords);
   };
 
+  const handleExploreTopic = useCallback(
+    (topicId: NutrientTopicId) => {
+      setGamification((prev) => {
+        const todayISO = getTodayISO();
+        const alreadyExplored = prev.exploredTopics.includes(topicId);
+        const alreadyMissionDone = (
+          prev.completedMissionsByDate[todayISO] ?? []
+        ).includes('learn_nutrient');
+
+        if (alreadyExplored && alreadyMissionDone) {
+          return prev;
+        }
+
+        const nextExplored = alreadyExplored
+          ? prev.exploredTopics
+          : [...prev.exploredTopics, topicId];
+
+        const { nextState, newlyUnlockedBadgeTitles } = computeNextGamification(
+          prev,
+          mealLogs,
+          nextExplored,
+          prev.quizHistory
+        );
+        saveGamification(nextState);
+
+        if (newlyUnlockedBadgeTitles.length > 0) {
+          showToast(`ปลดล็อกเหรียญ "${newlyUnlockedBadgeTitles[0]}"!`);
+        }
+        return nextState;
+      });
+    },
+    [mealLogs, showToast]
+  );
+
+  const handleCompleteQuiz = useCallback(
+    (entry: QuizHistoryEntry) => {
+      setGamification((prev) => {
+        const nextQuizHistory = [entry, ...prev.quizHistory];
+        const { nextState, newlyUnlockedBadgeTitles } = computeNextGamification(
+          prev,
+          mealLogs,
+          prev.exploredTopics,
+          nextQuizHistory
+        );
+        saveGamification(nextState);
+
+        if (newlyUnlockedBadgeTitles.length > 0) {
+          showToast(
+            `บันทึกผลแบบทดสอบแล้ว · ปลดล็อกเหรียญ "${newlyUnlockedBadgeTitles[0]}"!`
+          );
+        } else {
+          showToast('บันทึกผลแบบทดสอบและอัปเดตภารกิจประจำวันแล้ว');
+        }
+        return nextState;
+      });
+    },
+    [mealLogs, showToast]
+  );
+
   const handleSubmitSurvey = (survey: SatisfactionSurvey) => {
     const nextSurveys = [...surveys, survey];
     setSurveys(nextSurveys);
@@ -330,6 +536,22 @@ export default function App() {
       currentScreen !== 'splash' &&
       currentScreen !== 'home');
 
+  const openQuickLogModal = (menu: FoodMenu | null = null) => {
+    setQuickLogModalState({
+      isOpen: true,
+      initialMenu: menu,
+      editingEntry: null,
+    });
+  };
+
+  const openEditMealModal = (entry: MealLogEntry) => {
+    setQuickLogModalState({
+      isOpen: true,
+      initialMenu: null,
+      editingEntry: entry,
+    });
+  };
+
   return (
     <AppShell
       currentScreen={currentScreen}
@@ -344,6 +566,7 @@ export default function App() {
           navigateTo(screen);
         }
       }}
+      onOpenQuickLog={() => openQuickLogModal(null)}
       userProfile={userProfile}
       toastMessage={toastMessage}
     >
@@ -372,9 +595,13 @@ export default function App() {
           userProfile={activeProfile}
           mealLogs={mealLogs}
           habitRecords={habitRecords}
+          gamification={gamification}
           onSelectGoal={handleSelectGoal}
-          onSelectCategory={handleSelectCategory}
           onNavigate={navigateTo}
+          onOpenQuickLog={() => openQuickLogModal(null)}
+          onOpenRandomizer={() => setIsRandomizerOpen(true)}
+          onSelectMenu={handleSelectMenu}
+          onEditMealLog={openEditMealModal}
           onRemoveMealLog={handleRemoveMealLog}
           onToggleHabit={handleToggleHabit}
           onAdjustWater={handleAdjustWater}
@@ -385,8 +612,12 @@ export default function App() {
         <SearchScreen
           selectedCategory={selectedCategory}
           onCategoryChange={setSelectedCategory}
+          userProfile={activeProfile}
+          mealLogs={mealLogs}
           onSelectMenu={handleSelectMenu}
-          onQuickLogMenu={(menu) => handleLogMeal(menu, 'lunch', 1)}
+          onQuickLogMenu={(menu) => openQuickLogModal(menu)}
+          onEditMealLog={openEditMealModal}
+          onRemoveMealLog={handleRemoveMealLog}
         />
       )}
 
@@ -404,6 +635,8 @@ export default function App() {
           onSelectGoal={handleSelectGoal}
           onSelectMenu={handleSelectMenu}
           onOpenPlanner={() => navigateTo('planner')}
+          onOpenRandomizer={() => setIsRandomizerOpen(true)}
+          onQuickLogMenu={(menu) => openQuickLogModal(menu)}
         />
       )}
 
@@ -411,6 +644,7 @@ export default function App() {
         <WeeklyPlannerScreen
           userProfile={activeProfile}
           weeklyPlan={weeklyPlan}
+          mealLogs={mealLogs}
           onSelectGoal={handleSelectGoal}
           onResetPlan={handleResetWeeklyPlan}
           onSwapMeal={handleSwapMealInPlan}
@@ -421,7 +655,24 @@ export default function App() {
       )}
 
       {currentScreen === 'nutrition' && (
-        <NutritionScreen userProfile={activeProfile} />
+        <NutritionScreen
+          userProfile={activeProfile}
+          gamification={gamification}
+          onExploreTopic={handleExploreTopic}
+          onCompleteQuiz={handleCompleteQuiz}
+        />
+      )}
+
+      {currentScreen === 'profile_stats' && (
+        <ProfileStatsScreen
+          userProfile={activeProfile}
+          mealLogs={mealLogs}
+          habitRecords={habitRecords}
+          gamification={gamification}
+          surveysCount={surveys.length}
+          onNavigate={navigateTo}
+          onSelectGoal={handleSelectGoal}
+        />
       )}
 
       {currentScreen === 'survey' && (
@@ -441,6 +692,31 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onExitApp={handleExitApp}
+        />
+      )}
+
+      {quickLogModalState.isOpen && (
+        <QuickLogModal
+          initialMenu={quickLogModalState.initialMenu}
+          editingEntry={quickLogModalState.editingEntry}
+          onClose={() =>
+            setQuickLogModalState({
+              isOpen: false,
+              initialMenu: null,
+              editingEntry: null,
+            })
+          }
+          onConfirmLog={handleLogMeal}
+          onConfirmEdit={handleConfirmEditMealLog}
+        />
+      )}
+
+      {isRandomizerOpen && (
+        <RandomMenuModal
+          activeGoal={activeProfile.activeGoal}
+          onClose={() => setIsRandomizerOpen(false)}
+          onSelectMenu={handleSelectMenu}
+          onQuickLog={(menu) => openQuickLogModal(menu)}
         />
       )}
     </AppShell>

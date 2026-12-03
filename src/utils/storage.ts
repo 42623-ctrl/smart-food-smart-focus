@@ -1,5 +1,6 @@
 import {
   DailyHabitRecord,
+  GamificationState,
   HabitId,
   MealLogEntry,
   SatisfactionSurvey,
@@ -13,6 +14,7 @@ const STORAGE_KEYS = {
   HABIT_LOGS: 'sfsf_habit_logs_v1',
   SURVEYS: 'sfsf_surveys_v1',
   WEEKLY_PLAN: 'sfsf_weekly_plan_v1',
+  GAMIFICATION: 'sfsf_gamification_v1',
 };
 
 export function getTodayISO(): string {
@@ -138,6 +140,70 @@ export function loadWeeklyPlan(): WeeklyMealPlan | null {
 export function saveWeeklyPlan(plan: WeeklyMealPlan): void {
   try {
     localStorage.setItem(STORAGE_KEYS.WEEKLY_PLAN, JSON.stringify(plan));
+  } catch {
+    // ignore
+  }
+}
+
+function getYesterdayISO(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function loadGamification(): GamificationState {
+  const todayISO = getTodayISO();
+  const yesterdayISO = getYesterdayISO();
+  const fallback: GamificationState = {
+    streakDays: 1,
+    lastActiveDateISO: todayISO,
+    activeDates: [todayISO],
+    completedMissionsByDate: {},
+    unlockedBadges: [],
+    exploredTopics: [],
+    quizHistory: [],
+    totalPoints: 0,
+  };
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.GAMIFICATION);
+    if (!raw) {
+      localStorage.setItem(STORAGE_KEYS.GAMIFICATION, JSON.stringify(fallback));
+      return fallback;
+    }
+    const parsed = JSON.parse(raw) as GamificationState;
+    let streakDays = parsed.streakDays || 1;
+    const activeDates = Array.isArray(parsed.activeDates) ? [...parsed.activeDates] : [];
+    if (parsed.lastActiveDateISO !== todayISO) {
+      if (parsed.lastActiveDateISO === yesterdayISO) {
+        streakDays += 1;
+      } else {
+        streakDays = 1;
+      }
+      if (!activeDates.includes(todayISO)) {
+        activeDates.push(todayISO);
+      }
+      const updated: GamificationState = {
+        ...parsed,
+        streakDays,
+        lastActiveDateISO: todayISO,
+        activeDates,
+      };
+      localStorage.setItem(STORAGE_KEYS.GAMIFICATION, JSON.stringify(updated));
+      return updated;
+    }
+    return parsed;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveGamification(state: GamificationState): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.GAMIFICATION, JSON.stringify(state));
   } catch {
     // ignore
   }

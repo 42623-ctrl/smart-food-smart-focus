@@ -3,6 +3,8 @@ import {
   ArrowRight,
   CalendarDays,
   Check,
+  ChevronLeft,
+  ChevronRight,
   LayoutGrid,
   List,
   Plus,
@@ -27,15 +29,19 @@ import {
   DayOfWeekId,
   FoodMenu,
   GoalType,
+  MealLogEntry,
   MealSlot,
   UserProfile,
   WeeklyMealPlan,
 } from '../../types/nutrition';
+import { getTodayISO } from '../../utils/storage';
 import { FoodImage } from '../FoodImage';
+import { MascotCompanion } from '../Mascot';
 
 interface WeeklyPlannerScreenProps {
   userProfile: UserProfile;
   weeklyPlan: WeeklyMealPlan;
+  mealLogs: MealLogEntry[];
   onSelectGoal: (goal: GoalType) => void;
   onResetPlan: (goal: GoalType) => void;
   onSwapMeal: (dayId: DayOfWeekId, slot: MealSlot, menuId: string) => void;
@@ -49,6 +55,7 @@ const MEAL_SLOTS_ORDER: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 export function WeeklyPlannerScreen({
   userProfile,
   weeklyPlan,
+  mealLogs,
   onSelectGoal,
   onResetPlan,
   onSwapMeal,
@@ -57,7 +64,7 @@ export function WeeklyPlannerScreen({
   onLogEntireDay,
 }: WeeklyPlannerScreenProps) {
   const [selectedDayId, setSelectedDayId] = useState<DayOfWeekId>(() => {
-    const jsDay = new Date().getDay(); // 0=Sun..6=Sat
+    const jsDay = new Date().getDay();
     const map: Record<number, DayOfWeekId> = {
       0: 'sun',
       1: 'mon',
@@ -76,6 +83,7 @@ export function WeeklyPlannerScreen({
   } | null>(null);
   const [loggedDayId, setLoggedDayId] = useState<DayOfWeekId | null>(null);
 
+  const todayISO = getTodayISO();
   const activeGoal =
     GOAL_OPTIONS.find((g) => g.id === userProfile.activeGoal) ?? GOAL_OPTIONS[0];
 
@@ -98,13 +106,38 @@ export function WeeklyPlannerScreen({
     return Object.fromEntries(FOOD_CATEGORIES.map((c) => [c.id, c.nameTh]));
   }, []);
 
-  const selectedDayInfo =
-    WEEK_DAYS.find((d) => d.id === selectedDayId) ?? WEEK_DAYS[0];
+  const selectedDayIndex = WEEK_DAYS.findIndex((d) => d.id === selectedDayId);
+  const selectedDayInfo = WEEK_DAYS[selectedDayIndex] ?? WEEK_DAYS[0];
   const selectedDaySlots = weeklyPlan.days[selectedDayId];
   const selectedDayTotals = useMemo(
     () => computeDayNutrition(selectedDaySlots),
     [selectedDaySlots]
   );
+
+  // Track how many meal slots of today have at least 1 logged entry
+  const todaysLoggedSlots = useMemo(() => {
+    const slots = new Set<MealSlot>();
+    for (const log of mealLogs) {
+      if (log.dateISO === todayISO) {
+        slots.add(log.mealSlot);
+      }
+    }
+    return slots;
+  }, [mealLogs, todayISO]);
+
+  const adherencePct = Math.round((todaysLoggedSlots.size / 4) * 100);
+
+  const handlePrevDay = () => {
+    const prevIdx =
+      selectedDayIndex <= 0 ? WEEK_DAYS.length - 1 : selectedDayIndex - 1;
+    setSelectedDayId(WEEK_DAYS[prevIdx].id);
+  };
+
+  const handleNextDay = () => {
+    const nextIdx =
+      selectedDayIndex >= WEEK_DAYS.length - 1 ? 0 : selectedDayIndex + 1;
+    setSelectedDayId(WEEK_DAYS[nextIdx].id);
+  };
 
   const handleLogDayClick = (dayId: DayOfWeekId) => {
     onLogEntireDay(dayId);
@@ -115,7 +148,7 @@ export function WeeklyPlannerScreen({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 space-y-6">
       {/* Top Goal & Controls Banner */}
-      <section className="bg-[#FFF0E0] rounded-3xl border border-[#FBD3AE] p-5 sm:p-7 space-y-4">
+      <section className="rounded-3xl bg-gradient-to-br from-[#FFF3E3] via-[#FFF8EE] to-[#ECFDF5] border border-[#FED7AA] p-5 sm:p-7 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm font-semibold text-[#9A3412]">
@@ -125,24 +158,22 @@ export function WeeklyPlannerScreen({
               <span>{targets.ageGroupLabel}</span>
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1E241E]">
-              แผนการรับประทานอาหารรายสัปดาห์
+              แผนอาหาร 7 วันแบบสมดุลและยืดหยุ่น
             </h2>
             <p className="text-sm text-[#4A554A] max-w-2xl">
-              จัดสมดุลอาหารทั้ง 5 หมวดหมู่ตลอด 7 วันตามเป้าหมาย &ldquo;{activeGoal.titleTh}&rdquo;
-              ({activeGoal.nutritionFocusTh})
+              เน้นความหลากหลายครบ 5 หมู่ตลอดสัปดาห์ตามเป้าหมาย &ldquo;{activeGoal.titleTh}&rdquo;
+              สลับเปลี่ยนเมนูได้ตามความชอบ ไม่จำกัดพลังงานแบบเคร่งครัด
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => onResetPlan(userProfile.activeGoal)}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-[#FAF4E8] border border-[#FBD3AE] text-[#9A3412] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <RefreshCw className="w-4 h-4" />
-              <span>จัดตารางอัตโนมัติใหม่</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onResetPlan(userProfile.activeGoal)}
+            className="min-h-[44px] px-4 py-2 rounded-2xl bg-white hover:bg-[#FAF4E8] border border-[#FED7AA] text-[#9A3412] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start lg:self-center"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>สุ่มจัดตารางใหม่</span>
+          </button>
         </div>
 
         {/* Goal Switcher + View Mode Switcher */}
@@ -161,10 +192,10 @@ export function WeeklyPlannerScreen({
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => onSelectGoal(goal.id)}
-                  className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`min-h-[44px] px-4 py-2 rounded-2xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isSelected
-                      ? 'bg-[#EA580C] text-white font-semibold'
-                      : 'bg-white/85 text-[#4A554A] hover:bg-white border border-[#FBD3AE]'
+                      ? 'bg-[#EA580C] text-white font-semibold shadow-sm'
+                      : 'bg-white/90 text-[#4A554A] hover:bg-white border border-[#FED7AA]'
                   }`}
                 >
                   {goal.titleTh}
@@ -174,7 +205,7 @@ export function WeeklyPlannerScreen({
           </div>
 
           <div
-            className="inline-flex items-center p-1 rounded-xl bg-white/80 border border-[#FBD3AE] self-start sm:self-auto"
+            className="inline-flex items-center p-1 rounded-2xl bg-white/90 border border-[#FED7AA] self-start sm:self-auto"
             role="tablist"
             aria-label="รูปแบบการแสดงตาราง"
           >
@@ -183,7 +214,7 @@ export function WeeklyPlannerScreen({
               role="tab"
               aria-selected={viewMode === 'day'}
               onClick={() => setViewMode('day')}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 viewMode === 'day'
                   ? 'bg-[#EA580C] text-white font-semibold'
                   : 'text-[#4A554A] hover:text-[#1E241E]'
@@ -197,7 +228,7 @@ export function WeeklyPlannerScreen({
               role="tab"
               aria-selected={viewMode === 'week'}
               onClick={() => setViewMode('week')}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 viewMode === 'week'
                   ? 'bg-[#EA580C] text-white font-semibold'
                   : 'text-[#4A554A] hover:text-[#1E241E]'
@@ -210,75 +241,68 @@ export function WeeklyPlannerScreen({
         </div>
       </section>
 
-      {/* Weekly Balance Summary Strip */}
+      {/* Daily Plan Adherence Progress Bar + Weekly Variety Summary */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 bg-[#FFFDF8] rounded-3xl border border-[#EDE3D2] p-5 flex flex-col justify-between gap-3">
-          <p className="text-xs font-semibold text-[#5C665C]">
-            ค่าเฉลี่ยสารอาหารต่อวันตลอดสัปดาห์ (4 มื้อ/วัน)
-          </p>
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <p className="text-xs text-[#5C665C]">พลังงานเฉลี่ย</p>
-              <p className="font-numeric text-lg sm:text-xl font-bold text-[#1E241E] tabular-nums">
-                {weeklySummary.avgCalories.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-[#5C665C]">kcal</span>
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-[#5C665C]">โปรตีนเฉลี่ย</p>
-              <p className="font-numeric text-lg sm:text-xl font-bold text-[#166534] tabular-nums">
-                {weeklySummary.avgProteinG}{' '}
-                <span className="text-xs font-normal text-[#5C665C]">ก.</span>
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-[#5C665C]">น้ำตาลเฉลี่ย</p>
-              <p
-                className={`font-numeric text-lg sm:text-xl font-bold tabular-nums ${
-                  weeklySummary.avgSugarG > targets.sugarMaxG
-                    ? 'text-[#DC2626]'
-                    : 'text-[#C2410C]'
-                }`}
-              >
-                {weeklySummary.avgSugarG}{' '}
-                <span className="text-xs font-normal text-[#5C665C]">
-                  / {targets.sugarMaxG} ก.
-                </span>
-              </p>
-            </div>
-          </div>
-          <p className="text-xs text-[#5C665C]">
-            สามารถเสริมข้าวสวยหรือข้าวกล้อง 1–2 ทัพพีในมื้ออาหารเพื่อให้พลังงานครบตามเกณฑ์{' '}
-            {targets.calories.toLocaleString()} kcal/วัน
-          </p>
-        </div>
-
-        <div className="lg:col-span-7 bg-[#E9F7EE] rounded-3xl border border-[#C6EAD3] p-5 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-6 card-cute p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs sm:text-sm font-semibold text-[#14532D]">
-              ความหลากหลายหมวดอาหารตลอด 7 วัน (28 มื้อ)
+            <p className="font-display text-sm sm:text-base font-bold text-[#1E241E]">
+              ความคืบหน้าการรับประทานวันนี้ (มื้อตามแผน)
             </p>
-            <span className="text-xs text-[#166534] font-medium">
-              ครบทั้ง 5 หมวดหมู่
+            <span className="font-numeric text-sm font-bold text-[#16A34A] tabular-nums">
+              {todaysLoggedSlots.size} / 4 มื้อ ({adherencePct}%)
             </span>
           </div>
 
-          <div className="grid grid-cols-5 gap-2 sm:gap-3">
+          <div className="h-3 rounded-full bg-[#F3EADF] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#16A34A] transition-all duration-300"
+              style={{ width: `${adherencePct}%` }}
+            />
+          </div>
+
+          <div className="grid grid-cols-4 gap-2 pt-1">
+            {MEAL_SLOTS_ORDER.map((slot) => {
+              const done = todaysLoggedSlots.has(slot);
+              return (
+                <div
+                  key={slot}
+                  className={`px-2 py-2 rounded-xl border text-center text-xs font-medium ${
+                    done
+                      ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#14532D] font-semibold'
+                      : 'bg-[#FAF4E8] border-[#F1E4D3] text-[#5C665C]'
+                  }`}
+                >
+                  {done ? '✓ ' : ''}
+                  {MEAL_SLOT_LABELS[slot]}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="lg:col-span-6 bg-[#ECFDF5] rounded-3xl border border-[#BBF7D0] p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs sm:text-sm font-semibold text-[#14532D]">
+              ความหลากหลาย 5 หมวดอาหารตลอดสัปดาห์
+            </p>
+            <span className="text-xs text-[#166534] font-medium tabular-nums">
+              เฉลี่ย {weeklySummary.avgCalories.toLocaleString()} kcal/วัน · โปรตีน {weeklySummary.avgProteinG} ก.
+            </span>
+          </div>
+
+          <div className="grid grid-cols-5 gap-2">
             {FOOD_CATEGORIES.map((cat) => {
               const count = weeklySummary.categoryCounts[cat.id];
               return (
                 <div
                   key={cat.id}
-                  className="bg-white/90 rounded-2xl border border-[#C6EAD3] p-3 text-center"
+                  className="bg-white/90 rounded-2xl border border-[#BBF7D0] p-2.5 text-center"
                 >
                   <p className="text-xs font-medium text-[#1E4D2B]">
                     {cat.nameTh}
                   </p>
-                  <p className="font-numeric text-lg font-bold text-[#14532D] mt-0.5 tabular-nums">
-                    {count}{' '}
-                    <span className="text-[11px] font-normal text-[#2F6842]">
-                      มื้อ
-                    </span>
+                  <p className="font-numeric text-base sm:text-lg font-bold text-[#14532D] mt-0.5 tabular-nums">
+                    {count} <span className="text-[11px] font-normal">มื้อ</span>
                   </p>
                 </div>
               );
@@ -289,49 +313,75 @@ export function WeeklyPlannerScreen({
 
       {viewMode === 'day' ? (
         <div className="space-y-5">
-          {/* 7-Day Selector Strip */}
-          <div
-            className="grid grid-cols-7 gap-1.5 sm:gap-2.5"
-            role="tablist"
-            aria-label="เลือกวันในสัปดาห์"
-          >
-            {WEEK_DAYS.map((day) => {
-              const isSelected = day.id === selectedDayId;
-              const dayTotals = computeDayNutrition(weeklyPlan.days[day.id]);
-              return (
-                <button
-                  key={day.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setSelectedDayId(day.id)}
-                  className={`min-h-[60px] py-2.5 px-1 sm:px-3 rounded-2xl border transition-colors cursor-pointer flex flex-col items-center justify-center ${
-                    isSelected
-                      ? 'bg-[#EA580C] border-[#EA580C] text-white shadow-sm'
-                      : 'bg-[#FFFDF8] border-[#EDE3D2] text-[#1E241E] hover:border-[#FDBA74] hover:bg-[#FFF6EB]'
-                  }`}
-                >
-                  <span className="font-display text-xs sm:text-sm font-bold">
-                    <span className="sm:hidden">{day.shortTh}</span>
-                    <span className="hidden sm:inline">{day.nameTh}</span>
-                  </span>
-                  <span
-                    className={`font-numeric text-[11px] mt-1 tabular-nums ${
-                      isSelected ? 'text-[#FFEDD5]' : 'text-[#5C665C]'
+          {/* Day Stepper Controls + Prominent Mon-Sun Selector */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handlePrevDay}
+                className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white hover:bg-[#FFF5EA] border border-[#F1E4D3] text-[#1E241E] text-xs sm:text-sm font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>วันก่อนหน้า</span>
+              </button>
+
+              <p className="font-display text-sm sm:text-base font-bold text-[#9A3412]">
+                {selectedDayInfo.nameTh} · {selectedDayInfo.focusThemeTh}
+              </p>
+
+              <button
+                type="button"
+                onClick={handleNextDay}
+                className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white hover:bg-[#FFF5EA] border border-[#F1E4D3] text-[#1E241E] text-xs sm:text-sm font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <span>วันถัดไป</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              className="grid grid-cols-7 gap-1.5 sm:gap-2.5"
+              role="tablist"
+              aria-label="เลือกวันจันทร์ถึงวันอาทิตย์"
+            >
+              {WEEK_DAYS.map((day) => {
+                const isSelected = day.id === selectedDayId;
+                const dayTotals = computeDayNutrition(weeklyPlan.days[day.id]);
+                return (
+                  <button
+                    key={day.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setSelectedDayId(day.id)}
+                    className={`min-h-[64px] py-2.5 px-1 sm:px-3 rounded-2xl border transition-all cursor-pointer flex flex-col items-center justify-center ${
+                      isSelected
+                        ? 'bg-[#EA580C] border-[#EA580C] text-white shadow-md scale-[1.02]'
+                        : 'bg-white border-[#F1E4D3] text-[#1E241E] hover:border-[#FDBA74] hover:bg-[#FFF6EB]'
                     }`}
                   >
-                    {dayTotals.calories} kcal
-                  </span>
-                </button>
-              );
-            })}
+                    <span className="font-display text-xs sm:text-sm font-bold">
+                      <span className="sm:hidden">{day.shortTh}</span>
+                      <span className="hidden sm:inline">{day.nameTh}</span>
+                    </span>
+                    <span
+                      className={`font-numeric text-[11px] mt-1 tabular-nums ${
+                        isSelected ? 'text-[#FFEDD5] font-semibold' : 'text-[#5C665C]'
+                      }`}
+                    >
+                      {dayTotals.calories} kcal
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Selected Day Summary Header */}
-          <div className="bg-[#FFFDF8] rounded-3xl border border-[#EDE3D2] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="card-cute p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
               <h3 className="font-display text-xl font-bold text-[#1E241E]">
-                {selectedDayInfo.nameTh} · {selectedDayInfo.focusThemeTh}
+                แผนแนะนำ{selectedDayInfo.nameTh}
               </h3>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-[#4A554A] tabular-nums">
                 <span>
@@ -390,10 +440,11 @@ export function WeeklyPlannerScreen({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {MEAL_SLOTS_ORDER.map((slot) => {
               const menu = getMenuById(selectedDaySlots[slot]);
+              const isSlotLoggedToday = todaysLoggedSlots.has(slot);
               return (
                 <article
                   key={slot}
-                  className="bg-[#FFFDF8] rounded-3xl border border-[#EDE3D2] overflow-hidden flex flex-col sm:flex-row items-stretch"
+                  className="card-cute overflow-hidden flex flex-col sm:flex-row items-stretch"
                 >
                   <div className="sm:w-40 md:w-44 shrink-0">
                     <FoodImage
@@ -409,6 +460,7 @@ export function WeeklyPlannerScreen({
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-[#C2410C]">
                           {MEAL_SLOT_LABELS[slot]}
+                          {isSlotLoggedToday ? ' · บันทึกแล้ววันนี้' : ''}
                         </span>
                         <span className="text-[#5C665C] tabular-nums">
                           หมวด{categoryNameMap[menu.categoryId]} ·{' '}
@@ -420,16 +472,20 @@ export function WeeklyPlannerScreen({
                         {menu.nameTh}
                       </h4>
 
+                      <p className="text-xs font-medium text-[#166534]">
+                        {menu.shortTags.join(' · ')}
+                      </p>
+
                       <p className="text-xs sm:text-sm text-[#4A554A] leading-relaxed line-clamp-2">
                         {menu.goalReasons[userProfile.activeGoal]}
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-[#EDE3D2] flex flex-wrap items-center justify-between gap-2">
+                    <div className="pt-3 border-t border-[#F1E4D3] flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => setSwapTarget({ dayId: selectedDayId, slot })}
-                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FAF4E8] hover:bg-[#FFF0E0] border border-[#EDE3D2] text-[#1E241E] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FAF4E8] hover:bg-[#FFF0E0] border border-[#F1E4D3] text-[#1E241E] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <Repeat className="w-3.5 h-3.5" />
                         <span>เปลี่ยนเมนู</span>
@@ -440,7 +496,7 @@ export function WeeklyPlannerScreen({
                           type="button"
                           onClick={() => onLogMeal(menu, slot, 1)}
                           aria-label={`บันทึก ${menu.nameTh}`}
-                          className="min-h-[44px] px-3 py-2 rounded-xl bg-[#E9F7EE] hover:bg-[#DCFCE7] border border-[#BBF7D0] text-[#166534] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          className="min-h-[44px] px-3 py-2 rounded-xl bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#86EFAC] text-[#166534] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>บันทึก</span>
@@ -472,10 +528,10 @@ export function WeeklyPlannerScreen({
             return (
               <article
                 key={day.id}
-                className="bg-[#FFFDF8] rounded-3xl border border-[#EDE3D2] p-5 flex flex-col justify-between gap-4"
+                className="card-cute p-5 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EDE3D2]">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F1E4D3]">
                     <div>
                       <h3 className="font-display text-base font-bold text-[#1E241E]">
                         {day.nameTh}
@@ -527,7 +583,7 @@ export function WeeklyPlannerScreen({
                   </ul>
                 </div>
 
-                <div className="pt-3 border-t border-[#EDE3D2] flex items-center justify-between gap-2">
+                <div className="pt-3 border-t border-[#F1E4D3] flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -552,6 +608,14 @@ export function WeeklyPlannerScreen({
         </div>
       )}
 
+      {/* Friendly Mascot Reminder (no caloric shaming) */}
+      <MascotCompanion
+        mood="recommend"
+        tone="cream"
+        title="แผนอาหารออกแบบให้ปรับเปลี่ยนได้ตามชีวิตจริง"
+        message="ไม่จำเป็นต้องกินเป๊ะทุกมื้อ! แค่พยายามเลือกอาหารให้หลากหลายครบ 5 หมู่ และเติมข้าวสวยหรือผลไม้เพิ่มเมื่อทำกิจกรรมที่ใช้พลังงานมาก ก็ช่วยให้สมองพร้อมเรียนตลอดวันแล้ว"
+      />
+
       {/* Meal Swap Modal / Bottom Sheet */}
       {swapTarget && (
         <div
@@ -560,8 +624,8 @@ export function WeeklyPlannerScreen({
           aria-modal="true"
           aria-labelledby="swap-modal-title"
         >
-          <div className="w-full sm:max-w-2xl max-h-[85vh] bg-[#FFFBF2] rounded-t-3xl sm:rounded-3xl border border-[#EDE3D2] flex flex-col overflow-hidden shadow-xl">
-            <div className="p-5 border-b border-[#EDE3D2] flex items-center justify-between gap-3">
+          <div className="w-full sm:max-w-2xl max-h-[85vh] bg-[#FFFBF2] rounded-t-3xl sm:rounded-3xl border border-[#F1E4D3] flex flex-col overflow-hidden shadow-xl animate-pop-in">
+            <div className="p-5 border-b border-[#F1E4D3] bg-white flex items-center justify-between gap-3">
               <div>
                 <h3
                   id="swap-modal-title"
@@ -579,7 +643,7 @@ export function WeeklyPlannerScreen({
                 type="button"
                 onClick={() => setSwapTarget(null)}
                 aria-label="ปิดหน้าต่างเปลี่ยนเมนู"
-                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#5C665C] hover:bg-[#FAF4E8] cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#5C665C] hover:bg-[#FFF5EA] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -601,7 +665,7 @@ export function WeeklyPlannerScreen({
                     className={`w-full text-left p-3 rounded-2xl border transition-colors flex items-center gap-3.5 cursor-pointer ${
                       isCurrent
                         ? 'bg-[#FFF0E0] border-[#EA580C]'
-                        : 'bg-[#FFFDF8] border-[#EDE3D2] hover:border-[#FDBA74]'
+                        : 'bg-white border-[#F1E4D3] hover:border-[#FDBA74]'
                     }`}
                   >
                     <div className="w-20 h-16 rounded-xl overflow-hidden shrink-0">
@@ -622,7 +686,7 @@ export function WeeklyPlannerScreen({
                         {menu.nameTh}
                       </p>
                       <p className="text-xs text-[#5C665C] line-clamp-1 mt-0.5">
-                        {menu.goalReasons[userProfile.activeGoal]}
+                        {menu.shortTags.join(' · ')}
                       </p>
                     </div>
                     {isCurrent && (
